@@ -37,7 +37,7 @@
         </dependency>
         <dependency>
             <groupId>org.springdoc</groupId>
-            <artifactId>springdoc-openapi-starter-webflux-ui</artifactId>
+            <artifactId>springdoc-openapi-starter-webflux-api</artifactId>
         </dependency>
         <dependency>
             <groupId>io.micrometer</groupId>

@@ -7,6 +7,8 @@ import com.loanmanagement.repayment.entity.EmiSchedule;
 import com.loanmanagement.repayment.entity.Repayment;
 import com.loanmanagement.repayment.repository.EmiScheduleRepository;
 import com.loanmanagement.repayment.repository.RepaymentRepository;
+import com.loanmanagement.repayment.client.LedgerClient;
+import com.loanmanagement.repayment.client.LedgerPostRequest;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -17,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -28,6 +31,7 @@ public class RepaymentService {
 
     private final RepaymentRepository repaymentRepository;
     private final EmiScheduleRepository emiScheduleRepository;
+    private final LedgerClient ledgerClient;
 
     @Transactional
     public Repayment recordPayment(RepaymentRequestDto request) {
@@ -84,6 +88,36 @@ public class RepaymentService {
 
             repayment = repaymentRepository.findByTransactionRef(transactionRef)
                     .orElseThrow(() -> new IllegalStateException("Payment was inserted but could not be reloaded"));
+        }
+
+        String ledgerReference = "REPAY-" + repayment.getId() + "-"
+                + (transactionRef != null ? transactionRef : UUID.randomUUID());
+        LedgerPostRequest ledgerRequest = LedgerPostRequest.builder()
+                .referenceNo(ledgerReference)
+                .operationType("LOAN_REPAYMENT")
+                .description("Repayment for loan " + request.getLoanId())
+                .entries(List.of(
+                        LedgerPostRequest.LedgerEntryRequest.builder()
+                                .accountNumber("LOAN:" + request.getLoanId())
+                                .customerId(request.getLoanId())
+                                .direction("DEBIT")
+                                .amount(request.getAmount())
+                                .currency("INR")
+                                .build(),
+                        LedgerPostRequest.LedgerEntryRequest.builder()
+                                .accountNumber("CLEAR:REPAYMENT")
+                                .customerId(0L)
+                                .direction("CREDIT")
+                                .amount(request.getAmount())
+                                .currency("INR")
+                                .build()))
+                .build();
+        try {
+            ledgerClient.post(ledgerRequest);
+        } catch (Exception ex) {
+            throw new DomainException("Repayment ledger posting failed",
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "LEDGER_POSTING_FAILED");
         }
 
         if (schedule != null) {

@@ -21,6 +21,8 @@ public class JwtTokenProvider {
     private static final String ROLES_CLAIM = "roles";
     private static final String USER_ID_CLAIM = "userId";
     private static final int MIN_SECRET_LENGTH_BYTES = 32;
+    private static final String STEP_UP_TOKEN = "STEP_UP";
+    private static final String STEP_UP_ACTION_CLAIM = "stepUpAction";
 
     private final String jwtSecret;
     private final long expiration;
@@ -74,6 +76,35 @@ public class JwtTokenProvider {
                 .expiration(expiry)
                 .signWith(key())
                 .compact();
+    }
+
+    public String generateStepUpToken(String username, Long userId, List<String> roles,
+            String action) {
+        Date now = new Date();
+        Date expiry = new Date(now.getTime() + 300000);
+
+        return Jwts.builder()
+                .subject(username)
+                .claims(Map.of(
+                        USER_ID_CLAIM, userId,
+                        ROLES_CLAIM, roles,
+                        TOKEN_TYPE_CLAIM, STEP_UP_TOKEN,
+                        STEP_UP_ACTION_CLAIM, action
+                ))
+                .issuedAt(now)
+                .expiration(expiry)
+                .signWith(key())
+                .compact();
+    }
+
+    public boolean validateStepUpToken(String token, String action) {
+        try {
+            Claims claims = parseClaims(token);
+            return STEP_UP_TOKEN.equals(claims.get(TOKEN_TYPE_CLAIM, String.class))
+                    && action.equals(claims.get(STEP_UP_ACTION_CLAIM, String.class));
+        } catch (JwtException | IllegalArgumentException e) {
+            return false;
+        }
     }
 
     public boolean validateToken(String token) {

@@ -3,6 +3,8 @@ package com.loanmanagement.auth.controller;
 import com.loanmanagement.auth.dto.LoginRequest;
 import com.loanmanagement.auth.dto.LoginResponse;
 import com.loanmanagement.auth.dto.RefreshTokenRequest;
+import com.loanmanagement.auth.dto.StepUpRequest;
+import com.loanmanagement.auth.dto.StepUpResponse;
 import com.loanmanagement.auth.service.AuthService;
 import com.loanmanagement.common.dto.ApiResponse;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -12,6 +14,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.security.core.Authentication;
 
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -36,6 +39,16 @@ public class AuthController {
     public ResponseEntity<ApiResponse<LoginResponse>> refresh(@Valid @RequestBody RefreshTokenRequest request) {
         LoginResponse response = authService.refreshToken(request);
         return ResponseEntity.ok(ApiResponse.success("Token refreshed", response));
+    }
+
+    @PostMapping("/step-up")
+    @Operation(summary = "Reauthenticate for a sensitive operation")
+    public ResponseEntity<ApiResponse<StepUpResponse>> stepUp(
+            @Valid @RequestBody StepUpRequest request,
+            Authentication authentication) {
+        return ResponseEntity.ok(ApiResponse.success(
+                "Step-up authentication successful",
+                authService.stepUp(request, authentication.getName())));
     }
 
     @PostMapping("/logout")

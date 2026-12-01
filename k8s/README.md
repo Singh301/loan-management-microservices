@@ -4,7 +4,7 @@
 
 The Jenkins pipeline builds each service image and publishes it to the configured container registry.
 
-Update the image registry in `Jenkinsfile` and `k8s/loan-services.yaml` before deployment.
+Update the image registry in `Jenkinsfile` and `k8s/base/loan-services.yaml` before deployment.
 
 ## 2. Create secrets
 
@@ -13,7 +13,7 @@ Do not commit real credentials and do not apply `k8s/secret-template.yaml`. That
 Create the Kubernetes Secret from your secure environment before running the Jenkins deployment:
 
 ```bash
-kubectl apply -f k8s/namespace.yaml
+kubectl apply -f k8s/base/namespace.yaml
 kubectl -n loan-management create secret generic loan-management-secrets \
   --from-literal=DB_USERNAME="$DB_USERNAME" \
   --from-literal=DB_PASSWORD="$DB_PASSWORD" \
@@ -32,16 +32,22 @@ kubectl -n loan-management create secret generic loan-management-secrets \
 
 The Jenkins pipeline does not create or print secret values. Before deployment it verifies that `loan-management-secrets` exists and contains the required keys: `DB_USERNAME`, `DB_PASSWORD`, and `JWT_SECRET`. 
 
+For private Docker Hub repositories, create an image-pull secret:
+
+```bash
+kubectl -n loan-management create secret docker-registry dockerhub-secret \
+  --docker-server=https://index.docker.io/v1/ \
+  --docker-username="$DOCKERHUB_USERNAME" \
+  --docker-password="$DOCKERHUB_TOKEN" \
+  --docker-email="$DOCKERHUB_EMAIL"
+```
+
 ## 3. Deploy
 
 Apply network policies before application workloads:
 
 ```bash
-kubectl apply -f k8s/configmap.yaml
-kubectl apply -f k8s/network-policies.yaml
-kubectl apply -f k8s/services.yaml
-kubectl apply -f k8s/loan-services.yaml
-kubectl apply -f k8s/support-services.yaml
+kubectl apply -k k8s/base
 ```
 
 The network policy baseline denies all ingress and egress in the application namespace, then allows same-namespace traffic and DNS lookups. Add narrowly scoped policies when external dependencies or ingress controllers are introduced.

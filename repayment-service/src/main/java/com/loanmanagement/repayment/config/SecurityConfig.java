@@ -74,7 +74,7 @@ public class SecurityConfig {
                 String h = req.getHeader("Authorization");
                 if (StringUtils.hasText(h) && h.startsWith("Bearer ")) {
                     String token = h.substring(7);
-                    if (jwt.validateToken(token)) {
+                    if (jwt.validateAccessToken(token)) {
                         var auth = new UsernamePasswordAuthenticationToken(
                                 jwt.getUsername(token), null,
                                 jwt.getRoles(token).stream().map(SimpleGrantedAuthority::new).collect(Collectors.toList()));

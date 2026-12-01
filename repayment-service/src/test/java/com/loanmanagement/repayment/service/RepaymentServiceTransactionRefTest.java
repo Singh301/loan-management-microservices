@@ -5,6 +5,7 @@ import com.loanmanagement.repayment.entity.EmiSchedule;
 import com.loanmanagement.repayment.repository.EmiScheduleRepository;
 import com.loanmanagement.repayment.repository.RepaymentRepository;
 import com.loanmanagement.repayment.entity.Repayment;
+import com.loanmanagement.repayment.client.LedgerClient;
 import com.loanmanagement.common.exception.DomainException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -29,6 +30,8 @@ class RepaymentServiceTransactionRefTest {
 
     @Mock
     private EmiScheduleRepository emiScheduleRepository;
+    @Mock
+    private LedgerClient ledgerClient;
 
     @InjectMocks
     private RepaymentService repaymentService;

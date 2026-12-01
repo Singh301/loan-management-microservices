@@ -23,6 +23,10 @@ public class CustomerResponseDto {
     private String panNumber;
     private String aadhaarNumber;
     private Customer.KycStatus kycStatus;
+    private LocalDateTime kycVerifiedAt;
+    private LocalDateTime kycExpiresAt;
+    private String kycReviewedBy;
+    private String kycRejectionReason;
     private LocalDateTime createdAt;
 
     private static String maskPan(String pan) {
@@ -62,6 +66,10 @@ public class CustomerResponseDto {
                 .panNumber(maskPan(c.getPanNumber()))
                 .aadhaarNumber(maskAadhaar(c.getAadhaarNumber()))
                 .kycStatus(c.getKycStatus())
+                .kycVerifiedAt(c.getKycVerifiedAt())
+                .kycExpiresAt(c.getKycExpiresAt())
+                .kycReviewedBy(c.getKycReviewedBy())
+                .kycRejectionReason(c.getKycRejectionReason())
                 .createdAt(c.getCreatedAt())
                 .build();
     }

@@ -110,6 +110,18 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
+  name: account-service
+  namespace: loan-management
+spec:
+  selector:
+    app: account-service
+  ports:
+    - port: 8089
+      targetPort: 8089
+---
+apiVersion: v1
+kind: Service
+metadata:
   name: dashboard-service
   namespace: loan-management
 spec:

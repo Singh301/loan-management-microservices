@@ -3,6 +3,7 @@ package com.loanmanagement.loan.controller;
 import com.loanmanagement.common.dto.ApiResponse;
 import com.loanmanagement.common.dto.PageResponse;
 import com.loanmanagement.common.exception.DomainException;
+import com.loanmanagement.common.security.JwtTokenProvider;
 import com.loanmanagement.loan.dto.LoanRequestDto;
 import com.loanmanagement.loan.dto.LoanResponseDto;
 import com.loanmanagement.loan.entity.LoanStatus;
@@ -38,6 +39,7 @@ public class LoanController {
     private final LoanDisbursementService disbursementService;
     private final LoanQueryService queryService;
     private final IdempotencyService idempotencyService;
+    private final JwtTokenProvider jwtTokenProvider;
 
     @PostMapping
     @PreAuthorize("hasAnyRole('CUSTOMER', 'ADMIN', 'MANAGER')")
@@ -189,7 +191,15 @@ public class LoanController {
     public ResponseEntity<ApiResponse<LoanResponseDto>> disburse(
             @PathVariable Long loanId,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            @RequestHeader(value = "X-Step-Up-Token", required = false) String stepUpToken,
             Authentication auth) {
+        if (stepUpToken == null
+                || !jwtTokenProvider.validateStepUpToken(stepUpToken, "LOAN_DISBURSEMENT")) {
+            throw new DomainException(
+                    "Step-up authentication required for loan disbursement",
+                    HttpStatus.FORBIDDEN,
+                    "STEP_UP_REQUIRED");
+        }
         return ResponseEntity.ok(ApiResponse.success("Loan disbursed",
                 disbursementService.disburse(loanId, idempotencyKey, auth.getName())));
     }

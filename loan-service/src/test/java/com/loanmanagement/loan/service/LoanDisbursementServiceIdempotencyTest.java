@@ -8,6 +8,7 @@ import com.loanmanagement.loan.entity.LoanStatus;
 import com.loanmanagement.loan.idempotency.IdempotencyService;
 import com.loanmanagement.loan.outbox.OutboxService;
 import com.loanmanagement.loan.repository.LoanRepository;
+import com.loanmanagement.loan.client.LedgerClient;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -18,6 +19,7 @@ import java.math.BigDecimal;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
@@ -34,6 +36,8 @@ class LoanDisbursementServiceIdempotencyTest {
     private LoanApplicationService applicationService;
     @Mock
     private IdempotencyService idempotencyService;
+    @Mock
+    private LedgerClient ledgerClient;
 
     @InjectMocks
     private LoanDisbursementService service;
@@ -91,6 +95,21 @@ class LoanDisbursementServiceIdempotencyTest {
                 "DISB-456", response, IdempotencyService.DISBURSE_OPERATION);
         verify(loanRepository).save(loan);
         verify(outboxService).enqueue(any());
+    }
+
+    @Test
+    void shouldRejectDisbursementByLevelOneApprover() {
+        Loan loan = approvedLoan(3L);
+        loan.setLevel1ApprovedBy("manager");
+
+        when(loanRepository.findByDisbursementIdempotencyKey("DISB-789")).thenReturn(Optional.empty());
+        when(loanRepository.findById(3L)).thenReturn(Optional.of(loan));
+
+        assertThrows(com.loanmanagement.common.exception.DomainException.class,
+                () -> service.disburse(3L, "DISB-789", "manager"));
+
+        verify(loanRepository, never()).save(any(Loan.class));
+        verify(ledgerClient, never()).post(any());
     }
 
     private Loan approvedLoan(Long loanId) {

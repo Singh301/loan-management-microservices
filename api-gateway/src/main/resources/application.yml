@@ -68,6 +68,10 @@ spring:
               uri: lb://audit-service
               predicates:
                 - Path=/api/v1/audits/**
+            - id: account-service
+              uri: lb://account-service
+              predicates:
+                - Path=/api/v1/accounts/**,/api/v1/ledger/**
             - id: dashboard-service
               uri: lb://dashboard-service
               predicates:

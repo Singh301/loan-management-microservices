@@ -20,9 +20,9 @@ patches:
       - op: add
         path: /spec/template/spec/imagePullSecrets
         value:
-          - name: ghcr-secret
+          - name: dockerhub-secret
 
-  # Force a rollout whenever this production overlay changes so the GHCR :1.0.0
+  # Force a rollout whenever this production overlay changes so the Docker Hub :1.0.0
   # images are pulled again after CI publishes the current commit.
   - target:
       kind: Deployment

@@ -9,7 +9,7 @@ This overlay is the fast, self-contained EKS deployment profile for the current 
 - AWS Secrets Manager + Secrets Store CSI Driver + EKS Pod Identity for application secrets
 - Redis and Kafka/ZooKeeper inside the EKS cluster for the initial working deployment
 - AWS Load Balancer Controller for the public ALB
-- GHCR for application images
+- Docker Hub for application images
 
 The repository does not contain passwords, JWT secrets, PATs, or other credentials.
 
@@ -33,7 +33,7 @@ These already need to exist before running the script:
 4. Secrets Store CSI Driver with AWS provider.
 5. EKS Pod Identity association for service account loan-management-secrets.
 6. AWS Secrets Manager secret loan-management-app-secrets.
-7. Kubernetes secret ghcr-secret for the private GHCR images.
+7. Kubernetes secret dockerhub-secret for the private Docker Hub images.
 
 For this deployment profile, Kafka and Redis are provisioned by Kubernetes, so no MSK or ElastiCache endpoint is required.
 
