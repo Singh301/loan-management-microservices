@@ -10,7 +10,7 @@ services:
     ports: ["3307:3306"]
     volumes:
       - mysql_data:/var/lib/mysql
-      - ./docker/init-databases.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ./docker/init-databases.sh:/docker-entrypoint-initdb.d/init-databases.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p$${MYSQL_ROOT_PASSWORD} --silent"]
       interval: 10s
@@ -154,6 +154,7 @@ services:
     ports: ["8085:8085"]
     environment:
       EUREKA_URL: http://discovery-server:8761/eureka/
+      UPLOAD_DIR: /app/uploads
       DB_HOST: mysql
       DB_PORT: 3306
       DB_USERNAME: ${DB_USERNAME:?Set DB_USERNAME in .env}
@@ -162,6 +163,8 @@ services:
     depends_on:
       mysql: { condition: service_healthy }
       discovery-server: { condition: service_healthy }
+    volumes:
+      - document_uploads:/app/uploads
     networks: [lms-net]
 
   notification-service:
@@ -198,6 +201,22 @@ services:
       mysql: { condition: service_healthy }
       discovery-server: { condition: service_healthy }
       kafka: { condition: service_started }
+    networks: [lms-net]
+
+  account-service:
+    build: { context: ., dockerfile: account-service/Dockerfile }
+    container_name: lms-account
+    ports: ["8089:8089"]
+    environment:
+      EUREKA_URL: http://discovery-server:8761/eureka/
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USERNAME: ${DB_USERNAME:?Set DB_USERNAME in .env}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+    depends_on:
+      mysql: { condition: service_healthy }
+      discovery-server: { condition: service_healthy }
     networks: [lms-net]
 
   dashboard-service:
@@ -257,6 +276,7 @@ services:
 volumes:
   mysql_data:
   grafana_data:
+  document_uploads:
 
 networks:
   lms-net:

@@ -18,6 +18,7 @@ API Gateway :8080
       +-- Document :8085
       +-- Notification :8086
       +-- Audit :8087
+      +-- Account/Ledger :8089
       +-- Dashboard :8088
       |
       +-- Eureka :8761
@@ -37,13 +38,14 @@ API Gateway :8080
 | document-service | 8085 | Document upload/download and validation |
 | notification-service | 8086 | Kafka-driven notifications |
 | audit-service | 8087 | Kafka-driven audit logging |
+| account-service | 8089 | Bank accounts and double-entry ledger |
 | dashboard-service | 8088 | Dashboard/analytics APIs |
 
 ## Technology
 
 - Java 21
-- Spring Boot 3.5.x
-- Spring Cloud 2025.0.x
+- Spring Boot 4.1.1
+- Spring Cloud 2025.1.3
 - Spring Security + JJWT 0.12.x
 - Spring Data JPA + Flyway + MySQL 8
 - Redis
@@ -128,17 +130,14 @@ Application deployments are provided for all ten services, with readiness/livene
 Create a real Kubernetes secret from your deployment environment; do not deploy the committed template with real credentials:
 
 ```bash
-kubectl apply -f k8s/namespace.yaml
+kubectl apply -f k8s/base/namespace.yaml
 kubectl create secret generic loan-management-secrets \
   -n loan-management \
   --from-literal=DB_USERNAME='<db-user>' \
   --from-literal=DB_PASSWORD='<db-password>' \
   --from-literal=JWT_SECRET='<long-random-secret>'
 
-kubectl apply -f k8s/configmap.yaml
-kubectl apply -f k8s/services.yaml
-kubectl apply -f k8s/loan-services.yaml
-kubectl apply -f k8s/support-services.yaml
+kubectl apply -k k8s/base
 ```
 
 For a development Kubernetes environment, `k8s/dev-infrastructure.yaml` supplies MySQL, Redis, ZooKeeper and Kafka. MySQL uses a local-path PVC to preserve data across pod recreation:
@@ -155,8 +154,8 @@ Use that file only for development. For AWS production, map the application conf
 
 1. Maven build and tests
 2. Quality/security checks
-3. Docker image builds for all ten services
-4. GHCR authentication and image push
+3. Docker image builds for all eleven application/platform services
+4. Docker Hub authentication and image push
 5. Kubernetes deployment
 6. Immutable image-tag rollout using the Jenkins build number
 7. Deployment rollout checks and smoke inspection
@@ -167,7 +166,7 @@ Required Jenkins setup:
 - Maven
 - Docker CLI with permission to access the Docker daemon
 - `kubectl` configured for the target cluster
-- Jenkins credential named `ghcr-credentials` containing a GHCR username and token
+- Jenkins credential named `dockerhub-credentials` containing the Docker Hub username and access token
 
 ## GitHub Actions
 

@@ -7,6 +7,8 @@ import com.loanmanagement.auth.dto.LoginResponse;
 import com.loanmanagement.auth.dto.RefreshTokenRequest;
 import com.loanmanagement.auth.dto.UpdateUserRequest;
 import com.loanmanagement.auth.dto.UserResponse;
+import com.loanmanagement.auth.dto.StepUpRequest;
+import com.loanmanagement.auth.dto.StepUpResponse;
 import com.loanmanagement.auth.entity.RefreshToken;
 import com.loanmanagement.auth.entity.User;
 import com.loanmanagement.auth.repository.RefreshTokenRepository;
@@ -46,6 +48,54 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
     private final JwtProperties jwtProperties;
+    private final RefreshSessionService refreshSessionService;
+
+    @Transactional
+    public StepUpResponse stepUp(StepUpRequest request, String authenticatedUsername) {
+        User user = userRepository.findByUsername(request.getUsername())
+                .orElseThrow(() -> new DomainException(
+                        "Invalid username or password", HttpStatus.UNAUTHORIZED));
+        if (!user.getUsername().equals(authenticatedUsername)) {
+            throw new DomainException("Step-up identity mismatch",
+                    HttpStatus.FORBIDDEN);
+        }
+        if (user.isAccountLocked()) {
+            if (user.getLockTime() != null
+                    && user.getLockTime().plusMinutes(LOCK_DURATION_MINUTES)
+                            .isAfter(java.time.LocalDateTime.now())) {
+                throw new DomainException("Account is locked. Try again later.",
+                        HttpStatus.LOCKED);
+            }
+            user.setAccountLocked(false);
+            user.setFailedAttempts(0);
+            user.setLockTime(null);
+        }
+        if (!user.isEnabled()) {
+            throw new DomainException("Account is disabled", HttpStatus.FORBIDDEN);
+        }
+        if (!passwordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
+            user.setFailedAttempts(user.getFailedAttempts() + 1);
+            if (user.getFailedAttempts() >= MAX_FAILED_ATTEMPTS) {
+                user.setAccountLocked(true);
+                user.setLockTime(java.time.LocalDateTime.now());
+            }
+            userRepository.save(user);
+            throw new DomainException(
+                    "Invalid username or password", HttpStatus.UNAUTHORIZED);
+        }
+        user.setFailedAttempts(0);
+        user.setAccountLocked(false);
+        user.setLockTime(null);
+        userRepository.save(user);
+        List<String> roles = List.of("ROLE_" + user.getRole().name());
+        String token = jwtTokenProvider.generateStepUpToken(
+                user.getUsername(), user.getId(), roles, request.getAction());
+        return StepUpResponse.builder()
+                .stepUpToken(token)
+                .action(request.getAction())
+                .expiresIn(300)
+                .build();
+    }
 
     @Transactional
     public LoginResponse login(LoginRequest request) {
@@ -105,10 +155,14 @@ public class AuthService {
             throw new DomainException("Invalid refresh token", HttpStatus.UNAUTHORIZED);
         }
 
-        RefreshToken stored = refreshTokenRepository.findByTokenHash(TokenHash.sha256(refreshToken))
+        RefreshToken stored = refreshTokenRepository.findByTokenHashForUpdate(TokenHash.sha256(refreshToken))
                 .orElseThrow(() -> new DomainException("Invalid refresh token", HttpStatus.UNAUTHORIZED));
 
         if (stored.isRevoked() || stored.isExpired()) {
+            if (stored.isRevoked()) {
+                refreshSessionService.revokeAllActiveForUser(stored.getUser());
+                log.warn("Refresh-token reuse detected for user {}", stored.getUser().getUsername());
+            }
             throw new DomainException("Refresh token expired or revoked", HttpStatus.UNAUTHORIZED);
         }
 

@@ -26,7 +26,7 @@ public class GatewayConfig {
             String authorization = exchange.getRequest().getHeaders().getFirst("Authorization");
             if (StringUtils.hasText(authorization) && authorization.startsWith("Bearer ")) {
                 String token = authorization.substring(7);
-                if (jwtTokenProvider.validateToken(token)) {
+                if (jwtTokenProvider.validateAccessToken(token)) {
                     try {
                         Long userId = jwtTokenProvider.getUserId(token);
                         if (userId != null) {

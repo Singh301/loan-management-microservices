@@ -130,6 +130,12 @@ public class LoanApplicationService {
             throw new IllegalStateException(
                     "Level-1 approval required before Level-2");
         }
+        if (approvedBy.equalsIgnoreCase(loan.getLevel1ApprovedBy())) {
+            throw new com.loanmanagement.common.exception.DomainException(
+                    "Maker and checker must be different users",
+                    org.springframework.http.HttpStatus.CONFLICT,
+                    "MAKER_CHECKER_CONFLICT");
+        }
 
         stateMachine.validateTransition(
                 loan.getLoanStatus(),

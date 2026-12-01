@@ -9,9 +9,9 @@ pipeline {
         timeout(time: 30, unit: 'MINUTES')
     }
     environment {
-        REGISTRY = 'ghcr.io/singh301'
+        REGISTRY = 'sudhanshu301'
         IMAGE_TAG = "v${BUILD_NUMBER}"
-        GHCR_CREDENTIALS = 'ghcr-credentials'
+        DOCKERHUB_CREDENTIALS = 'dockerhub-credentials'
     }
 
     stages {
@@ -20,7 +20,7 @@ pipeline {
         }
 
         stage('Build & Unit Test') {
-            steps { sh 'mvn -B clean verify -Pintegration-tests -DskipTests=false' }
+            steps { sh 'mvn -B clean verify -Pintegration-tests -DskipTests=false -DskipITs=false' }
         }
 
         stage('Quality & Security') {
@@ -48,7 +48,7 @@ pipeline {
             steps {
                 sh '''
                   set -e
-                  for service in discovery-server api-gateway auth-service customer-service loan-service repayment-service document-service notification-service audit-service dashboard-service; do
+                  for service in discovery-server api-gateway auth-service customer-service loan-service repayment-service document-service notification-service audit-service account-service dashboard-service; do
                     docker build --pull -t ${REGISTRY}/${service}:${IMAGE_TAG} -f ${service}/Dockerfile .
                   done
                 '''
@@ -61,7 +61,7 @@ pipeline {
                   set -e
                   mkdir -p trivy-reports /tmp/lms-trivy-cache
 
-                  for service in discovery-server api-gateway auth-service customer-service loan-service repayment-service document-service notification-service audit-service dashboard-service; do
+                  for service in discovery-server api-gateway auth-service customer-service loan-service repayment-service document-service notification-service audit-service account-service dashboard-service; do
                     image="${REGISTRY}/${service}:${IMAGE_TAG}"
                     report="trivy-reports/${service}.json"
 
@@ -85,15 +85,15 @@ pipeline {
         stage('Push Images') {
             when { branch 'master' }
             steps {
-                withCredentials([usernamePassword(credentialsId: env.GHCR_CREDENTIALS,
-                        usernameVariable: 'GHCR_USERNAME', passwordVariable: 'GHCR_TOKEN')]) {
+                withCredentials([usernamePassword(credentialsId: env.DOCKERHUB_CREDENTIALS,
+                        usernameVariable: 'DOCKERHUB_USERNAME', passwordVariable: 'DOCKERHUB_TOKEN')]) {
                     sh '''
                       set -e
-                      echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USERNAME" --password-stdin
-                      for service in discovery-server api-gateway auth-service customer-service loan-service repayment-service document-service notification-service audit-service dashboard-service; do
+                      echo "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
+                      for service in discovery-server api-gateway auth-service customer-service loan-service repayment-service document-service notification-service audit-service account-service dashboard-service; do
                         docker push ${REGISTRY}/${service}:${IMAGE_TAG}
                       done
-                      docker logout ghcr.io
+                      docker logout
                     '''
                 }
             }
@@ -104,12 +104,8 @@ pipeline {
             steps {
                 sh '''
                   set -e
-                  kubectl apply --dry-run=server -f k8s/namespace.yaml
-                  kubectl apply --dry-run=server -f k8s/configmap.yaml
-                  kubectl apply --dry-run=server -f k8s/network-policies.yaml
-                  kubectl apply --dry-run=server -f k8s/services.yaml
-                  kubectl apply --dry-run=server -f k8s/loan-services.yaml
-                  kubectl apply --dry-run=server -f k8s/support-services.yaml
+                  kubectl kustomize k8s/base >/tmp/loan-management-base.yaml
+                  kubectl apply --dry-run=server -f /tmp/loan-management-base.yaml
                   kubectl apply --dry-run=server -f k8s/dev-infrastructure.yaml
                   echo "Kubernetes manifest validation passed."
                 '''
@@ -121,7 +117,7 @@ pipeline {
             steps {
                 sh '''
                   set -e
-                  kubectl apply -f k8s/namespace.yaml
+                  kubectl apply -k k8s/base
 
                   echo "Validating required Kubernetes Secret: loan-management-secrets"
                   kubectl -n loan-management get secret loan-management-secrets >/dev/null
@@ -146,22 +142,16 @@ pipeline {
 
                   unset encoded value
 
-                  kubectl apply -f k8s/configmap.yaml
-                  kubectl apply -f k8s/network-policies.yaml
-                  kubectl apply -f k8s/services.yaml
-                  kubectl apply -f k8s/loan-services.yaml
-                  kubectl apply -f k8s/support-services.yaml
-
-                  for service in discovery-server api-gateway auth-service customer-service loan-service repayment-service document-service notification-service audit-service dashboard-service; do
+                  for service in discovery-server api-gateway auth-service customer-service loan-service repayment-service document-service notification-service audit-service account-service dashboard-service; do
                     kubectl -n loan-management set image deployment/${service} ${service}=${REGISTRY}/${service}:${IMAGE_TAG}
                   done
 
-                  for service in discovery-server api-gateway auth-service customer-service loan-service repayment-service document-service notification-service audit-service dashboard-service; do
+                  for service in discovery-server api-gateway auth-service customer-service loan-service repayment-service document-service notification-service audit-service account-service dashboard-service; do
                     kubectl -n loan-management rollout status deployment/${service} --timeout=180s
                   done
 
                   echo "Verifying deployed image tags and available replicas..."
-                  for service in discovery-server api-gateway auth-service customer-service loan-service repayment-service document-service notification-service audit-service dashboard-service; do
+                  for service in discovery-server api-gateway auth-service customer-service loan-service repayment-service document-service notification-service audit-service account-service dashboard-service; do
                     expected="${REGISTRY}/${service}:${IMAGE_TAG}"
                     actual=$(kubectl -n loan-management get deployment "${service}" -o jsonpath='{.spec.template.spec.containers[0].image}')
                     available=$(kubectl -n loan-management get deployment "${service}" -o jsonpath='{.status.availableReplicas}')
@@ -186,10 +176,10 @@ pipeline {
                     sh '''
                       set +e
                       echo "Kubernetes deployment failed. Rolling back deployments..."
-                      for service in discovery-server api-gateway auth-service customer-service loan-service repayment-service document-service notification-service audit-service dashboard-service; do
+                      for service in discovery-server api-gateway auth-service customer-service loan-service repayment-service document-service notification-service audit-service account-service dashboard-service; do
                         kubectl -n loan-management rollout undo deployment/${service} || true
                       done
-                      for service in discovery-server api-gateway auth-service customer-service loan-service repayment-service document-service notification-service audit-service dashboard-service; do
+                      for service in discovery-server api-gateway auth-service customer-service loan-service repayment-service document-service notification-service audit-service account-service dashboard-service; do
                         kubectl -n loan-management rollout status deployment/${service} --timeout=120s || true
                       done
                     '''

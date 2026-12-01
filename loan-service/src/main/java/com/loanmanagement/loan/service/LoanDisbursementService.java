@@ -12,6 +12,8 @@ import com.loanmanagement.loan.entity.Loan;
 import com.loanmanagement.loan.entity.LoanStatus;
 import com.loanmanagement.loan.outbox.OutboxService;
 import com.loanmanagement.loan.repository.LoanRepository;
+import com.loanmanagement.loan.client.LedgerClient;
+import com.loanmanagement.loan.client.LedgerPostRequest;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.UUID;
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -35,6 +38,7 @@ public class LoanDisbursementService {
     private final OutboxService outboxService;
     private final LoanApplicationService applicationService;
     private final IdempotencyService idempotencyService;
+    private final LedgerClient ledgerClient;
 
     @Transactional
     public LoanResponseDto disburse(Long loanId, String idempotencyKey, String disbursedBy) {
@@ -64,6 +68,14 @@ public class LoanDisbursementService {
 
         stateMachine.validateTransition(loan.getLoanStatus(), LoanStatus.DISBURSED);
 
+        if (disbursedBy.equalsIgnoreCase(loan.getLevel1ApprovedBy())
+                || disbursedBy.equalsIgnoreCase(loan.getLevel2ApprovedBy())) {
+            throw new DomainException(
+                    "An approving user cannot execute disbursement",
+                    HttpStatus.CONFLICT,
+                    "DISBURSEMENT_MAKER_CHECKER_CONFLICT");
+        }
+
         String requestHash = null;
         if (clientProvidedIdempotencyKey) {
             requestHash = idempotencyService.requestHash(
@@ -91,6 +103,42 @@ public class LoanDisbursementService {
         loan.setLoanStatus(LoanStatus.ACTIVE);
 
         loan = loanRepository.save(loan);
+
+        String ledgerReference = "DISBURSE-" + loan.getLoanId() + "-" + key;
+        LedgerPostRequest ledgerRequest = LedgerPostRequest.builder()
+                .referenceNo(ledgerReference)
+                .operationType("LOAN_DISBURSEMENT")
+                .description("Loan disbursement for loan " + loan.getLoanId())
+                .entries(List.of(
+                        LedgerPostRequest.LedgerEntryRequest.builder()
+                                .accountNumber("CLEAR:DISBURSEMENT")
+                                .customerId(0L)
+                                .direction("DEBIT")
+                                .amount(loan.getLoanAmount())
+                                .currency("INR")
+                                .build(),
+                        LedgerPostRequest.LedgerEntryRequest.builder()
+                                .accountNumber("LOAN:" + loan.getLoanId())
+                                .customerId(loan.getCustomerId())
+                                .direction("CREDIT")
+                                .amount(loan.getLoanAmount())
+                                .currency("INR")
+                                .build()))
+                .build();
+        try {
+            ledgerClient.post(ledgerRequest);
+        } catch (Exception ex) {
+            loan.setLoanStatus(LoanStatus.APPROVED);
+            loan.setDisbursementDate(null);
+            loan.setDisbursementIdempotencyKey(null);
+            loan.setOutstandingPrincipal(null);
+            loan.setRemainingInstallments(null);
+            loan.setNextDueDate(null);
+            loanRepository.save(loan);
+            throw new DomainException("Disbursement ledger posting failed",
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "LEDGER_POSTING_FAILED");
+        }
 
         LoanEventPayload payload = LoanEventPayload.builder()
                 .loanId(loan.getLoanId())

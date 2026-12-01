@@ -33,7 +33,7 @@ spec:
       terminationGracePeriodSeconds: 30
       containers:
         - name: auth-service
-          image: ghcr.io/singh301/auth-service:1.0.0
+          image: sudhanshu301/auth-service:1.0.0
           ports: [{ containerPort: 8081 }]
           securityContext:
             allowPrivilegeEscalation: false
@@ -104,7 +104,7 @@ spec:
       terminationGracePeriodSeconds: 30
       containers:
         - name: customer-service
-          image: ghcr.io/singh301/customer-service:1.0.0
+          image: sudhanshu301/customer-service:1.0.0
           ports: [{ containerPort: 8082 }]
           securityContext:
             allowPrivilegeEscalation: false
@@ -139,6 +139,18 @@ spec:
           resources:
             requests: { cpu: 100m, memory: 128Mi }
             limits: { cpu: 500m, memory: 768Mi }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: document-uploads
+  namespace: loan-management
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -175,8 +187,11 @@ spec:
       terminationGracePeriodSeconds: 30
       containers:
         - name: document-service
-          image: ghcr.io/singh301/document-service:1.0.0
+          image: sudhanshu301/document-service:1.0.0
           ports: [{ containerPort: 8085 }]
+          volumeMounts:
+            - name: document-uploads
+              mountPath: /app/uploads
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -213,6 +228,10 @@ spec:
           resources:
             requests: { cpu: 100m, memory: 128Mi }
             limits: { cpu: 500m, memory: 768Mi }
+      volumes:
+        - name: document-uploads
+          persistentVolumeClaim:
+            claimName: document-uploads
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -249,7 +268,7 @@ spec:
       terminationGracePeriodSeconds: 30
       containers:
         - name: notification-service
-          image: ghcr.io/singh301/notification-service:1.0.0
+          image: sudhanshu301/notification-service:1.0.0
           ports: [{ containerPort: 8086 }]
           securityContext:
             allowPrivilegeEscalation: false
@@ -320,7 +339,7 @@ spec:
       terminationGracePeriodSeconds: 30
       containers:
         - name: audit-service
-          image: ghcr.io/singh301/audit-service:1.0.0
+          image: sudhanshu301/audit-service:1.0.0
           ports: [{ containerPort: 8087 }]
           securityContext:
             allowPrivilegeEscalation: false
@@ -350,6 +369,63 @@ spec:
             httpGet:
               path: /actuator/health/liveness
               port: 8087
+            periodSeconds: 15
+            failureThreshold: 3
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 768Mi }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: account-service
+  namespace: loan-management
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels: { app: account-service }
+  template:
+    metadata:
+      labels: { app: account-service }
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: account-service
+          image: sudhanshu301/account-service:1.0.0
+          ports: [{ containerPort: 8089 }]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          envFrom:
+            - configMapRef: { name: loan-management-config }
+            - secretRef: { name: loan-management-secrets }
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8089
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            failureThreshold: 18
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: 8089
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8089
             periodSeconds: 15
             failureThreshold: 3
           resources:
@@ -391,7 +467,7 @@ spec:
       terminationGracePeriodSeconds: 30
       containers:
         - name: dashboard-service
-          image: ghcr.io/singh301/dashboard-service:1.0.0
+          image: sudhanshu301/dashboard-service:1.0.0
           ports: [{ containerPort: 8088 }]
           securityContext:
             allowPrivilegeEscalation: false

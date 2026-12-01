@@ -20,6 +20,7 @@ import java.time.LocalDateTime;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
@@ -38,6 +39,8 @@ class AuthServiceRefreshTokenTest {
     private JwtTokenProvider jwtTokenProvider;
     @Mock
     private JwtProperties jwtProperties;
+    @Mock
+    private RefreshSessionService refreshSessionService;
 
     @InjectMocks
     private AuthService authService;
@@ -66,7 +69,7 @@ class AuthServiceRefreshTokenTest {
         request.setRefreshToken(rawRefreshToken);
 
         when(jwtTokenProvider.validateRefreshToken(rawRefreshToken)).thenReturn(true);
-        when(refreshTokenRepository.findByTokenHash(TokenHash.sha256(rawRefreshToken)))
+        when(refreshTokenRepository.findByTokenHashForUpdate(TokenHash.sha256(rawRefreshToken)))
                 .thenReturn(Optional.of(stored));
         when(jwtTokenProvider.generateAccessToken("sudhanshu", 1L, java.util.List.of("ROLE_ADMIN")))
                 .thenReturn("access-token");
@@ -86,7 +89,35 @@ class AuthServiceRefreshTokenTest {
         assertEquals(java.util.List.of("ROLE_ADMIN"), response.getRoles());
 
         assertEquals(true, stored.isRevoked());
-        verify(refreshTokenRepository).findByTokenHash(eq(TokenHash.sha256(rawRefreshToken)));
+        verify(refreshTokenRepository).findByTokenHashForUpdate(eq(TokenHash.sha256(rawRefreshToken)));
         verify(refreshTokenRepository, atLeast(2)).save(any(RefreshToken.class));
+    }
+
+    @Test
+    void shouldRevokeUserSessionFamilyWhenRefreshTokenIsReused() {
+        String reusedToken = "reused-refresh-token";
+        User user = User.builder()
+                .id(2L)
+                .username("customer")
+                .role(User.Role.CUSTOMER)
+                .enabled(true)
+                .build();
+        RefreshToken revoked = RefreshToken.builder()
+                .tokenHash(TokenHash.sha256(reusedToken))
+                .user(user)
+                .expiryDate(LocalDateTime.now().plusDays(1))
+                .revoked(true)
+                .build();
+        RefreshTokenRequest request = new RefreshTokenRequest();
+        request.setRefreshToken(reusedToken);
+
+        when(jwtTokenProvider.validateRefreshToken(reusedToken)).thenReturn(true);
+        when(refreshTokenRepository.findByTokenHashForUpdate(TokenHash.sha256(reusedToken)))
+                .thenReturn(Optional.of(revoked));
+
+        assertThrows(com.loanmanagement.common.exception.DomainException.class,
+                () -> authService.refreshToken(request));
+
+        verify(refreshSessionService).revokeAllActiveForUser(user);
     }
 }

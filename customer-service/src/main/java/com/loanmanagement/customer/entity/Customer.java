@@ -52,6 +52,18 @@ public class Customer {
     @Builder.Default
     private KycStatus kycStatus = KycStatus.PENDING;
 
+    @Column(name = "kyc_verified_at")
+    private LocalDateTime kycVerifiedAt;
+
+    @Column(name = "kyc_expires_at")
+    private LocalDateTime kycExpiresAt;
+
+    @Column(name = "kyc_reviewed_by")
+    private String kycReviewedBy;
+
+    @Column(name = "kyc_rejection_reason")
+    private String kycRejectionReason;
+
     @Builder.Default
     private Boolean deleted = false;
 
@@ -70,6 +82,6 @@ public class Customer {
     private LocalDateTime updatedAt = LocalDateTime.now();
 
     public enum KycStatus {
-        PENDING, VERIFIED, REJECTED
+        PENDING, VERIFIED, REJECTED, EXPIRED
     }
 }
