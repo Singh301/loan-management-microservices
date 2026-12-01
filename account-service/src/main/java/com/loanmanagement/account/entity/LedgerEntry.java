@@ -1,5 +1,6 @@
 package com.loanmanagement.account.entity;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -10,8 +11,6 @@ import java.time.LocalDateTime;
 @Table(name = "ledger_entries")
 @Getter
 @NoArgsConstructor
-@AllArgsConstructor
-@Builder
 public class LedgerEntry {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -36,8 +35,33 @@ public class LedgerEntry {
     private String currency;
 
     @Column(name = "created_at", updatable = false)
-    @Builder.Default
     private LocalDateTime createdAt = LocalDateTime.now();
+
+    @SuppressFBWarnings(
+            value = "EI_EXPOSE_REP2",
+            justification = "JPA ledger entries must retain managed entity relationships.")
+    public LedgerEntry(LedgerTransaction transaction, BankAccount account, Direction direction,
+            BigDecimal amount, String currency) {
+        this.transaction = transaction;
+        this.account = account;
+        this.direction = direction;
+        this.amount = amount;
+        this.currency = currency;
+    }
+
+    @SuppressFBWarnings(
+            value = "EI_EXPOSE_REP",
+            justification = "JPA ledger entries expose their managed transaction relationship.")
+    public LedgerTransaction getTransaction() {
+        return transaction;
+    }
+
+    @SuppressFBWarnings(
+            value = "EI_EXPOSE_REP",
+            justification = "JPA ledger entries expose their managed account relationship.")
+    public BankAccount getAccount() {
+        return account;
+    }
 
     public enum Direction { DEBIT, CREDIT }
 }

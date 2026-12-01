@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.util.ArrayList;
 import java.util.List;
 
 @Getter
@@ -22,4 +23,12 @@ public class PostEntryRequest {
     @Valid
     @NotEmpty
     private List<LedgerEntryRequest> entries;
+
+    public List<LedgerEntryRequest> getEntries() {
+        return entries == null ? null : new ArrayList<>(entries);
+    }
+
+    public void setEntries(List<LedgerEntryRequest> entries) {
+        this.entries = entries == null ? null : new ArrayList<>(entries);
+    }
 }

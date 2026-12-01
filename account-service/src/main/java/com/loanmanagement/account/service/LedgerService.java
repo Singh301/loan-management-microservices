@@ -46,7 +46,7 @@ public class LedgerService {
                         ? BankAccount.AccountType.CLEARING
                         : BankAccount.AccountType.CONTROL;
         BankAccount account = BankAccount.builder()
-                .customerId(entry.getCustomerId() == null ? 0L : entry.getCustomerId())
+                .customerId(Optional.ofNullable(entry.getCustomerId()).orElse(0L))
                 .accountNumber(accountNumber)
                 .accountType(accountType)
                 .currency(entry.getCurrency().toUpperCase(Locale.ROOT))
@@ -172,13 +172,8 @@ public class LedgerService {
             }
             accountRepository.save(account);
 
-            LedgerEntry ledgerEntry = LedgerEntry.builder()
-                    .transaction(transaction)
-                    .account(account)
-                    .direction(entry.getDirection())
-                    .amount(entry.getAmount())
-                    .currency(currency)
-                    .build();
+            LedgerEntry ledgerEntry = new LedgerEntry(transaction, account, entry.getDirection(),
+                    entry.getAmount(), currency);
             entryRepository.save(ledgerEntry);
         }
         return transaction;
